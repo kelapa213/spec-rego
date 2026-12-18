@@ -17,7 +17,8 @@
 // and when it asks about a token it has not met that starts no later than the first one it met, which only the
 // first token of another text does (unless a template string's tokens are about: they start anew).
 
-import { notImplemented } from './errors.js';
+import { CODES, notImplemented, regoError } from './errors.js';
+import { num } from './number.js';
 
 const PLAIN_TYPES = new Set(['ident', 'keyword', 'punct', 'number', 'string', 'eof']);
 
@@ -45,6 +46,19 @@ export function lexDot(scanner, nl) {
     texts.push(text);
   }
   const { pos: start, line, col } = scanner;
+  // A dot before a digit is a number (.0), as OPA lexes it; it is no keyword ref dot.
+  if (scanner.peek(1) >= '0' && scanner.peek(1) <= '9') {
+    scanner.advance();
+    while (scanner.peek() >= '0' && scanner.peek() <= '9') scanner.advance();
+    if (scanner.peek() === 'e' || scanner.peek() === 'E') {
+      scanner.advance();
+      if (scanner.peek() === '+' || scanner.peek() === '-') scanner.advance();
+      if (!(scanner.peek() >= '0' && scanner.peek() <= '9')) throw regoError(CODES.parse, 'invalid number exponent');
+      while (scanner.peek() >= '0' && scanner.peek() <= '9') scanner.advance();
+    }
+    const numText = scanner.source.slice(start, scanner.pos);
+    return { type: 'number', value: num(`0${numText}`), text: numText, start, end: scanner.pos, line, col, nl };
+  }
   text.dots.set(start, { line, col });
   scanner.advance();
   return { type: 'punct', value: '.', text: '.', start, end: scanner.pos, line, col, nl };
